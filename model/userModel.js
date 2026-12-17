@@ -22,6 +22,14 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    profilePicture: {
+    type: String,
+    default: null,
+    },
+    profilePictureId: {
+    type: String,
+    default: null,
+    },
     location: {
       type: String,
       trim: true,

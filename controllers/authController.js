@@ -4,6 +4,7 @@ const otpGenerator = require("otp-generator");
 const sendEmail = require("../utils/sendEmail");
 const jwt = require("jsonwebtoken");
 const brevo = require("@getbrevo/brevo");
+const cloudinary = require("../config/cloudinary");
 
 exports.registerUser = async (req, res) => {
   try {
@@ -429,4 +430,101 @@ exports.updateProfile = async (req, res) => {
       message: error.message,
     });
   }
+};
+
+
+exports.uploadProfilePicture = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({
+                message: "Please upload a profile picture"
+            });
+        }
+
+        const user = await userModel.findById(req.userId);
+
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found"
+            });
+        }
+
+        const uploadResult = await new Promise((resolve, reject) => {
+            const stream = cloudinary.uploader.upload_stream(
+                {
+                    folder: "Supermart/ProfilePictures",
+                    resource_type: "image"
+                },
+                (error, result) => {
+                    if (error) {
+                        reject(error);
+                    } else {
+                        resolve(result);
+                    }
+                }
+            );
+
+            stream.end(req.file.buffer);
+        });
+
+        const oldPictureId = user.profilePictureId;
+
+        user.profilePicture = uploadResult.secure_url;
+        user.profilePictureId = uploadResult.public_id;
+
+        await user.save();
+
+        if (oldPictureId) {
+            try {
+                await cloudinary.uploader.destroy(oldPictureId);
+            } catch (error) {
+                console.log("Old profile picture deletion failed:", error.message);
+            }
+        }
+
+        return res.status(200).json({
+            message: "Profile picture uploaded successfully",
+            profilePicture: user.profilePicture
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: error.message
+        });
+    }
+};
+
+
+exports.deleteProfilePicture = async (req, res) => {
+    try {
+        const user = await userModel.findById(req.userId);
+
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found"
+            });
+        }
+
+        if (!user.profilePictureId) {
+            return res.status(404).json({
+                message: "You do not have a profile picture"
+            });
+        }
+
+        await cloudinary.uploader.destroy(user.profilePictureId);
+
+        user.profilePicture = null;
+        user.profilePictureId = null;
+
+        await user.save();
+
+        return res.status(200).json({
+            message: "Profile picture deleted successfully"
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: error.message
+        });
+    }
 };
